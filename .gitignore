@@ -1,0 +1,16 @@
+# Configuracoes locais e segredos
+.env
+.env.*
+!.env.example
+
+# Arquivos locais de operacao, mantidos fora do repositorio publico
+/scripts/
+/k8s/README.md
+/k8s/auto-mode-nodes.yaml
+/k8s/ingress-nginx-service.yaml
+/k8s/togglemaster.yaml
+
+# Artefatos locais de desenvolvimento
+/.venv/
+__pycache__/
+*.py[cod]
