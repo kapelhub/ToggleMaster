@@ -1,0 +1,236 @@
+name: CI e GitOps dos microsservicos
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "gitops/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: services-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  quality:
+    name: Build, testes e lint (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: auth-service
+            language: go
+          - service: flag-service
+            language: python
+          - service: targeting-service
+            language: python
+          - service: evaluation-service
+            language: go
+          - service: analytics-service
+            language: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        if: matrix.language == 'go'
+        with:
+          go-version: "1.26"
+          cache: false
+      - name: Compilar, testar e analisar Go
+        if: matrix.language == 'go'
+        working-directory: ${{ matrix.service }}
+        run: |
+          go build -mod=readonly ./...
+          go test -mod=readonly ./...
+          go vet -mod=readonly ./...
+      - uses: actions/setup-python@v5
+        if: matrix.language == 'python'
+        with:
+          python-version: "3.11"
+      - name: Instalar dependencias Python
+        if: matrix.language == 'python'
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: python -m pip install -r "$SERVICE/requirements.txt" flake8
+      - name: Verificar, testar e analisar Python
+        if: matrix.language == 'python'
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          python -m compileall -q "$SERVICE"
+          if find "$SERVICE" -type f -name 'test_*.py' -print -quit | grep -q .; then
+            python -m unittest discover -s "$SERVICE" -p 'test_*.py'
+          else
+            echo "Nenhum teste unitario encontrado em $SERVICE."
+          fi
+          flake8 "$SERVICE" --select=E9,F63,F7,F82
+
+  security:
+    name: SAST e SCA (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: auth-service
+            language: go
+          - service: flag-service
+            language: python
+          - service: targeting-service
+            language: python
+          - service: evaluation-service
+            language: go
+          - service: analytics-service
+            language: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        if: matrix.language == 'go'
+        with:
+          go-version: "1.26"
+          cache: false
+      - name: SAST Go
+        if: matrix.language == 'go'
+        working-directory: ${{ matrix.service }}
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0
+          gosec -severity high ./...
+      - uses: actions/setup-python@v5
+        if: matrix.language == 'python'
+        with:
+          python-version: "3.11"
+      - name: SAST Python
+        if: matrix.language == 'python'
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          python -m pip install bandit
+          bandit -q -lll -r "$SERVICE"
+      - name: SCA com Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: ${{ matrix.service }}
+          scanners: vuln
+          severity: CRITICAL
+          exit-code: "1"
+
+  image:
+    name: Imagem e scan (${{ matrix.service }})
+    needs: [quality, security]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [auth-service, flag-service, targeting-service, evaluation-service, analytics-service]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar credenciais AWS
+        if: github.event_name == 'push'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Autenticar no ECR
+        if: github.event_name == 'push'
+        env:
+          ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+          REGION: ${{ vars.AWS_REGION }}
+        run: |
+          set -euo pipefail
+          [[ "$ACCOUNT_ID" =~ ^[0-9]{12}$ ]]
+          test "$(aws sts get-caller-identity --query Account --output text)" = "$ACCOUNT_ID"
+          registry="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
+          aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$registry"
+      - name: Preparar imagem
+        id: prepare
+        env:
+          SERVICE: ${{ matrix.service }}
+          SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+          REGION: ${{ vars.AWS_REGION }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = push ]; then
+            image="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com/$SERVICE:$SHA"
+            if result="$(aws ecr describe-images --repository-name "$SERVICE" --image-ids "imageTag=$SHA" 2>&1)"; then
+              docker pull "$image"
+              docker tag "$image" "local/$SERVICE:$SHA"
+              echo "existing=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            elif [[ "$result" != *"ImageNotFoundException"* ]]; then
+              echo "$result" >&2
+              exit 1
+            fi
+          fi
+          docker build -t "local/$SERVICE:$SHA" "./$SERVICE"
+          echo "existing=false" >> "$GITHUB_OUTPUT"
+      - name: Scan da imagem
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: local/${{ matrix.service }}:${{ github.sha }}
+          severity: CRITICAL
+          exit-code: "1"
+      - name: Enviar ao ECR
+        if: github.event_name == 'push' && steps.prepare.outputs.existing == 'false'
+        env:
+          SERVICE: ${{ matrix.service }}
+          SHA: ${{ github.sha }}
+          ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+          REGION: ${{ vars.AWS_REGION }}
+        run: |
+          set -euo pipefail
+          image="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com/$SERVICE:$SHA"
+          docker tag "local/$SERVICE:$SHA" "$image"
+          docker push "$image"
+
+  update-gitops:
+    name: Atualizar imagens no GitOps
+    if: github.event_name == 'push'
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: imranismail/setup-kustomize@v2
+        with:
+          kustomize-version: "5.4.3"
+      - name: Atualizar e publicar manifestos
+        env:
+          ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+          REGION: ${{ vars.AWS_REGION }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$ACCOUNT_ID" =~ ^[0-9]{12}$ ]]
+          test -n "$REGION"
+          registry="$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com"
+          cd gitops/apps
+          for service in auth-service flag-service targeting-service evaluation-service analytics-service; do
+            kustomize edit set image "$service=$registry/$service:$SHA"
+          done
+          cd ../..
+          if git diff --quiet -- gitops/apps/kustomization.yaml; then
+            echo "As imagens ja estao atualizadas."
+            exit 0
+          fi
+          if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
+            echo "A main mudou durante a execucao; nao sera publicada uma versao antiga." >&2
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gitops/apps/kustomization.yaml
+          git commit -m "chore(gitops): atualizar imagens para $SHA"
+          git push origin HEAD:main

@@ -12,6 +12,15 @@ ToggleMaster e uma plataforma de feature flags organizada em microsservicos. Ela
 
 Os servicos usam Go ou Python. PostgreSQL armazena chaves, flags e regras; Redis acelera avaliacoes. A configuracao Kubernetes do laboratorio fica fora deste repositorio; a execucao documentada aqui e via Docker Compose.
 
+## Fase 3
+
+A infraestrutura como codigo esta sendo iniciada em [terraform/](./terraform/README.md).
+Os manifestos e os passos de configuracao estao em [gitops/](./gitops/README.md),
+e o workflow dos cinco servicos esta em
+[services.yml](./.github/workflows/services.yml).
+O provisionamento, a configuracao da conta e a publicacao ainda precisam ser
+realizados e validados no ambiente AWS.
+
 ## Executar localmente
 
 Requisitos: Docker Desktop com Docker Compose.

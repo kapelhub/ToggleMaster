@@ -22,6 +22,9 @@ Ele funciona da seguinte forma:
 * Os serviços `auth-service`, `flag-service` e `targeting-service` devem estar rodando.
 * **Credenciais da AWS:** Para o SQS funcionar, seu terminal deve estar autenticado na AWS (ex: via `aws configure` ou variáveis de ambiente).
 
+As URLs de `flag-service` e `targeting-service` devem apontar diretamente
+para os serviços HTTP(S): redirecionamentos não são seguidos.
+
 ## 🚀 Rodando Localmente
 
 1.  **Clone o repositório** e entre na pasta `evaluation-service`.
