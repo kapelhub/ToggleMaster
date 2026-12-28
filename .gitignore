@@ -11,6 +11,18 @@
 /k8s/togglemaster.yaml
 
 # Artefatos locais de desenvolvimento
+/POSTECH - Tech Challenge - Fase 3.pdf
 /.venv/
 __pycache__/
 *.py[cod]
+
+# Arquivos locais do Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+/terraform/backend.hcl
+/terraform/terraform.tfvars
+/terraform/terraform.tfvars.json
+/terraform/*.auto.tfvars
+/terraform/*.auto.tfvars.json

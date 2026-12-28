@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: togglemaster
+resources:
+  - gitops/apps
+  - gitops/migrations/auth.yaml
+  - gitops/migrations/flag.yaml
+  - gitops/migrations/targeting.yaml
+configMapGenerator:
+  - name: auth-schema
+    files:
+      - init.sql=auth-service/db/init.sql
+  - name: flag-schema
+    files:
+      - init.sql=flag-service/db/init.sql
+  - name: targeting-schema
+    files:
+      - init.sql=targeting-service/db/init.sql
+generatorOptions:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
