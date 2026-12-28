@@ -1,3 +1,6 @@
 eks_cluster_role_arn    = "arn:aws:iam::123456789012:role/LabRole"
 eks_node_role_arn       = "arn:aws:iam::123456789012:role/LabRole"
 eks_public_access_cidrs = ["192.0.2.1/32"]
+
+# Somente para laboratorio confiavel: permite aos pods acessar a role do no.
+# allow_lab_pod_node_role = true

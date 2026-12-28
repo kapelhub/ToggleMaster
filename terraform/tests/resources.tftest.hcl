@@ -1,4 +1,11 @@
-mock_provider "aws" {}
+mock_provider "aws" {
+  mock_resource "aws_launch_template" {
+    defaults = {
+      id             = "lt-0123456789abcdef0"
+      latest_version = 1
+    }
+  }
+}
 
 run "data_resources" {
   command = plan
@@ -79,8 +86,35 @@ run "eks_uses_existing_roles" {
     condition = (
       aws_eks_cluster.this.role_arn == var.cluster_role_arn &&
       aws_eks_node_group.this.node_role_arn == var.node_role_arn &&
-      aws_eks_cluster.this.vpc_config[0].endpoint_private_access
+      aws_eks_cluster.this.vpc_config[0].endpoint_private_access &&
+      length(aws_launch_template.lab_nodes) == 0
     )
     error_message = "O EKS deve usar roles existentes e permitir acesso privado."
+  }
+}
+
+run "eks_lab_pod_credentials_opt_in" {
+  command = apply
+
+  module {
+    source = "./modules/eks"
+  }
+
+  variables {
+    name                    = "togglemaster-test"
+    cluster_role_arn        = "arn:aws:iam::123456789012:role/LabRole"
+    node_role_arn           = "arn:aws:iam::123456789012:role/LabRole"
+    subnet_ids              = ["subnet-a", "subnet-b"]
+    public_access_cidrs     = ["192.0.2.1/32"]
+    allow_lab_pod_node_role = true
+  }
+
+  assert {
+    condition = (
+      aws_launch_template.lab_nodes[0].metadata_options[0].http_tokens == "required" &&
+      aws_launch_template.lab_nodes[0].metadata_options[0].http_put_response_hop_limit == 2 &&
+      aws_eks_node_group.this.launch_template[0].id == aws_launch_template.lab_nodes[0].id
+    )
+    error_message = "O modo de laboratorio deve exigir IMDSv2 e usar hop limit 2 no node group."
   }
 }
