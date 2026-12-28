@@ -17,3 +17,9 @@ variable "subnet_ids" {
 variable "public_access_cidrs" {
   type = list(string)
 }
+
+variable "allow_lab_pod_node_role" {
+  description = "Permite que pods acessem a role do no via IMDS; apenas para laboratorio confiavel."
+  type        = bool
+  default     = false
+}

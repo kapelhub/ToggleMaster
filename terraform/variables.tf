@@ -52,6 +52,12 @@ variable "eks_node_role_arn" {
   }
 }
 
+variable "allow_lab_pod_node_role" {
+  description = "Permite que pods acessem a role do no via IMDS; apenas para laboratorio confiavel."
+  type        = bool
+  default     = false
+}
+
 variable "eks_public_access_cidrs" {
   description = "CIDRs autorizados a acessar o endpoint publico da API Kubernetes."
   type        = list(string)
