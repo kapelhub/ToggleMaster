@@ -2,28 +2,28 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: togglemaster
 resources:
-  - auth.yaml
-  - flag.yaml
-  - targeting.yaml
-  - evaluation.yaml
-  - analytics.yaml
+- auth.yaml
+- flag.yaml
+- targeting.yaml
+- evaluation.yaml
+- analytics.yaml
 configMapGenerator:
-  - name: togglemaster-config
-    envs:
-      - config.env
+- envs:
+  - config.env
+  name: togglemaster-config
 images:
-  - name: auth-service
-    newName: example.invalid/auth-service
-    newTag: pending
-  - name: flag-service
-    newName: example.invalid/flag-service
-    newTag: pending
-  - name: targeting-service
-    newName: example.invalid/targeting-service
-    newTag: pending
-  - name: evaluation-service
-    newName: example.invalid/evaluation-service
-    newTag: pending
-  - name: analytics-service
-    newName: example.invalid/analytics-service
-    newTag: pending
+- name: analytics-service
+  newName: 751055466347.dkr.ecr.us-east-1.amazonaws.com/analytics-service
+  newTag: e5a354b9609ca113ce7e102ac72009b10d64e820
+- name: auth-service
+  newName: 751055466347.dkr.ecr.us-east-1.amazonaws.com/auth-service
+  newTag: e5a354b9609ca113ce7e102ac72009b10d64e820
+- name: evaluation-service
+  newName: 751055466347.dkr.ecr.us-east-1.amazonaws.com/evaluation-service
+  newTag: e5a354b9609ca113ce7e102ac72009b10d64e820
+- name: flag-service
+  newName: 751055466347.dkr.ecr.us-east-1.amazonaws.com/flag-service
+  newTag: e5a354b9609ca113ce7e102ac72009b10d64e820
+- name: targeting-service
+  newName: 751055466347.dkr.ecr.us-east-1.amazonaws.com/targeting-service
+  newTag: e5a354b9609ca113ce7e102ac72009b10d64e820
